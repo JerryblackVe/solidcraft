@@ -3371,6 +3371,10 @@ impl SolveApp {
 
     /// Everything shown as selected: the selection plus the open dialog's inputs.
     pub fn highlighted(&self) -> Vec<solidcraft_engine::Sel> {
+        // A colour previewed on the picked objects shows as it is, not under the selection's blue.
+        if matches!(self.dialog.as_ref().map(|d| &d.kind), Some(dialogs::Kind::Appearance(k)) if k.live) {
+            return Vec::new();
+        }
         let mut v = self.session.selection.clone();
         if let Some(d) = &self.dialog {
             v.extend(d.highlighted(&self.session));

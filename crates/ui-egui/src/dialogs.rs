@@ -4928,6 +4928,12 @@ pub fn show(app: &mut SolveApp, ctx: &egui::Context) {
     if cancel && !applied && app.applying.take().is_some() {
         crate::operations::ended(app, "apply", crate::operations::Outcome::Cancelled);
     }
+    if cancel
+        && !applied
+        && let Kind::Appearance(k) = &mut d.kind
+    {
+        crate::dialogs_appearance::cancelled(app, k);
+    }
     if !keep || cancel {
         app.session.feature_edit_sketch = None;
         crate::dialogs_motion::closed(app, &mut d, applied);
@@ -5234,6 +5240,12 @@ fn pick_first(input: &SelInput) -> String {
 
 /// Close the dialog without applying it (Esc, Cancel). An edit puts the timeline marker back.
 pub fn cancel(app: &mut SolveApp) {
+    if let Some(mut d) = app.dialog.take() {
+        if let Kind::Appearance(k) = &mut d.kind {
+            crate::dialogs_appearance::cancelled(app, k);
+        }
+        app.dialog = Some(d);
+    }
     app.session.feature_edit_sketch = None;
     if let Some(pending) = &mut app.pending_feature_edit {
         pending.cancel();
