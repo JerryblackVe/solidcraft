@@ -5197,6 +5197,8 @@ fn a_hole_with_every_body_hidden_drills_them_all() {
 fn appearances_survive_later_features() {
     let mut s = Session::default();
     run(&mut s, "solid.box", json!({"length": 40, "width": 30, "height": 20, "body_name": "B"}));
+    // The body is painted first: painting a body afterwards would clear its face colours (BUG-36).
+    run(&mut s, "appearance.assign", json!({"bodies": ["B"], "color": "#2050c0"}));
     run(&mut s, "appearance.assign", json!({"faces": [[20, 15, 20]], "color": "#ff0000"}));
     run(&mut s, "solid.fillet", json!({"edges": [[40, 15, 0]], "radius": 3}));
     let red = |s: &mut Session, body: &str| {
@@ -5206,7 +5208,6 @@ fn appearances_survive_later_features() {
     assert!(red(&mut s, "B"), "the top face is still red after the fillet");
     // Exported with a body colour and the red face, then opened: the colours come in as the
     // body's own; a hole afterwards keeps them.
-    run(&mut s, "appearance.assign", json!({"bodies": ["B"], "color": "#2050c0"}));
     let dir = std::env::temp_dir().join(format!("solidcraft-paint-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let step = dir.join("painted.step");
@@ -8612,4 +8613,20 @@ fn a_notched_half_torus_rounds_its_flat_face_loops() {
         let v = volume(&mut s);
         assert!((v - want).abs() < 0.2, "notch {with_notch}: volume {v}, want {want}");
     }
+}
+
+/// BUG-36: painting a body again repaints its faces too, so no earlier face colour stays on it;
+/// another body's faces are left alone, and one undo gives the face colours back.
+#[test]
+fn painting_a_body_clears_the_face_colours_it_had() {
+    let mut s = Session::default();
+    run(&mut s, "solid.box", json!({"length": 10, "width": 10, "height": 10, "name": "A", "body_name": "A"}));
+    run(&mut s, "solid.box", json!({"length": 10, "width": 10, "height": 10, "corner": [30, 0, 0], "name": "B", "body_name": "B"}));
+    run(&mut s, "appearance.assign", json!({"faces": [[5, 5, 10]], "body": "A", "color": "#ffff00"}));
+    run(&mut s, "appearance.assign", json!({"faces": [[35, 5, 10]], "body": "B", "color": "#ffff00"}));
+    run(&mut s, "appearance.assign", json!({"bodies": ["A"], "color": "#ff00ff"}));
+    assert!(s.doc.appearances.faces.iter().all(|f| f.body != "A"), "A keeps its yellow face: {:?}", s.doc.appearances.faces);
+    assert_eq!(s.doc.appearances.faces.iter().filter(|f| f.body == "B").count(), 1, "B's face colour must stay");
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.doc.appearances.faces.iter().filter(|f| f.body == "A").count(), 1, "undo brings the face colour back");
 }
