@@ -3637,7 +3637,7 @@ fn capture_position_session_new_syncs_unsynced_document_moves_and_joints() {
 /// A mesh body has one face, the whole body. A look given to that face (a pick on the mesh in
 /// the view selects its face) hid every body look from then on: a mesh in a component painted
 /// red from the top of the design stayed in the face's grey, and its opacity stayed at the
-/// face's 0.41 (#22573). A body look on a mesh now replaces its face look; a solid keeps its own.
+/// face's 0.41 (#22573). A body look replaces the face looks of a mesh and, since BUG-36, of a solid too.
 #[test]
 fn a_body_look_on_a_mesh_in_a_component_replaces_the_look_on_its_one_face() {
     let dir = std::env::temp_dir().join(format!("solidcraft-22573-{}", std::process::id()));
@@ -3680,6 +3680,6 @@ fn a_body_look_on_a_mesh_in_a_component_replaces_the_look_on_its_one_face() {
     run(&mut s, "appearance.assign", json!({"bodies":["Block"],"color":"#0000ff"}));
     let world = s.world_state().unwrap();
     let block = world.body("Block").unwrap();
-    assert_eq!(s.doc.face_colors(block).iter().map(|(_, l)| l.color).collect::<Vec<_>>(), [[0, 255, 0]], "a solid keeps its face look");
+    assert!(s.doc.face_colors(block).is_empty(), "a body look on a solid replaces its face look too (BUG-36)");
     let _ = std::fs::remove_dir_all(dir);
 }
