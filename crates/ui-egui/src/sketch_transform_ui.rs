@@ -375,14 +375,20 @@ fn apply(drag: &Drag, p: Vec2, keys: Keys) -> Frame {
             let (fixed, span) = if keys.ctrl { (spot(&start, 0.0, 0.0), 2.0) } else { (spot(&start, -u, -v), 1.0) };
             let local = turn(p - fixed, -start.angle);
             let high = start.scale * start.aspect;
+            // With the lock on (or Shift) the other size follows, so the shape stays (BUG-39).
+            let kept = !keys.free || keys.shift;
             let reach = if axis == 0 {
                 let wide = (span * local.x.abs() / start.natural.0).clamp(MIN_FACTOR, MAX_FACTOR);
                 now.scale = wide;
-                now.aspect = (high / wide).clamp(MIN_FACTOR, MAX_FACTOR);
+                now.aspect = if kept { start.aspect } else { (high / wide).clamp(MIN_FACTOR, MAX_FACTOR) };
                 Vec2::new(sign * wide * start.natural.0 / 2.0, 0.0)
             } else {
                 let tall = (span * local.y.abs() / start.natural.1).clamp(MIN_FACTOR, MAX_FACTOR);
-                now.aspect = (tall / start.scale).clamp(MIN_FACTOR, MAX_FACTOR);
+                if kept {
+                    now.scale = (tall / start.aspect).clamp(MIN_FACTOR, MAX_FACTOR);
+                } else {
+                    now.aspect = (tall / start.scale).clamp(MIN_FACTOR, MAX_FACTOR);
+                }
                 Vec2::new(0.0, sign * tall * start.natural.1 / 2.0)
             };
             let middle = if keys.ctrl { fixed } else { fixed + turn(reach, start.angle) };
@@ -639,14 +645,14 @@ mod tests {
         }
     }
 
-    /// A side's handle changes that size alone and the opposite side stays, turned or not.
+    /// With the lock off, a side's handle changes that size alone and the opposite side stays, turned or not.
     #[test]
     fn a_side_changes_one_size_and_keeps_the_opposite_side() {
         for angle in [0.0, 30.0] {
             let f = Frame { angle, ..frame() };
             let wide_fixed = spot(&f, -1.0, 0.0);
             let pulled = spot(&f, 1.0, 0.0) + turn(Vec2::new(10.0, 0.0), angle);
-            let now = apply(&drag(Part::Side(0, 1.0), spot(&f, 1.0, 0.0), f), pulled, Keys::default());
+            let now = apply(&drag(Part::Side(0, 1.0), spot(&f, 1.0, 0.0), f), pulled, Keys { free: true, ..Keys::default() });
             assert!((now.scale - 1.5).abs() < 1e-9, "{}", now.scale);
             assert!(spot(&now, -1.0, 0.0).dist(wide_fixed) < 1e-9, "the left side stays");
             assert!((spot(&now, 0.0, 1.0).dist(spot(&now, 0.0, -1.0)) - 10.0).abs() < 1e-9, "the height is as it was");
@@ -654,13 +660,39 @@ mod tests {
             // The height: pulled down from the top side, the bottom stays.
             let tall_fixed = spot(&now, 0.0, -1.0);
             let up = spot(&now, 0.0, 1.0) + turn(Vec2::new(0.0, 5.0), angle);
-            let taller = apply(&drag(Part::Side(1, 1.0), spot(&now, 0.0, 1.0), now), up, Keys::default());
+            let taller = apply(&drag(Part::Side(1, 1.0), spot(&now, 0.0, 1.0), now), up, Keys { free: true, ..Keys::default() });
             assert!(spot(&taller, 0.0, -1.0).dist(tall_fixed) < 1e-9, "the bottom stays");
             assert!((spot(&taller, 0.0, 1.0).dist(spot(&taller, 0.0, -1.0)) - 15.0).abs() < 1e-9);
             assert!((spot(&taller, 1.0, 0.0).dist(spot(&taller, -1.0, 0.0)) - 30.0).abs() < 1e-9, "the width is as it was");
             for q in [Vec2::ZERO, Vec2::new(20.0, 10.0)] {
                 let (u, v) = (if q.x > 0.0 { 1.0 } else { -1.0 }, if q.y > 0.0 { 1.0 } else { -1.0 });
                 assert!(moved(&taller, q).dist(spot(&taller, u, v)) < 1e-9, "a corner of the entities is a corner of the box");
+            }
+        }
+    }
+
+    /// BUG-39: with Keep Proportions on (the default), a side's handle scales both sizes the same,
+    /// from the opposite side's middle, turned or not.
+    #[test]
+    fn with_the_lock_a_side_scales_both_sizes_alike_from_the_opposite_side() {
+        for angle in [0.0, 30.0] {
+            let f = Frame { angle, aspect: 0.5, ..frame() };
+            let (w, h) = (f.natural.0 * f.scale, f.natural.1 * f.scale * f.aspect);
+            for (axis, sign, pull) in [(0, 1.0, 10.0), (0, -1.0, 10.0), (1, 1.0, 4.0), (1, -1.0, 4.0)] {
+                let (u, v) = if axis == 0 { (sign, 0.0) } else { (0.0, sign) };
+                let fixed = spot(&f, -u, -v);
+                let handle = spot(&f, u, v);
+                let pulled = handle + turn(Vec2::new(u * pull, v * pull), angle);
+                let now = apply(&drag(Part::Side(axis, sign), handle, f), pulled, Keys::default());
+                let k = if axis == 0 { (w + pull) / w } else { (h + pull) / h };
+                let (nw, nh) = (spot(&now, 1.0, 0.0).dist(spot(&now, -1.0, 0.0)), spot(&now, 0.0, 1.0).dist(spot(&now, 0.0, -1.0)));
+                assert!(
+                    (nw - w * k).abs() < 1e-9 && (nh - h * k).abs() < 1e-9,
+                    "axis {axis} sign {sign}: {nw} x {nh}, expected {} x {}",
+                    w * k,
+                    h * k
+                );
+                assert!(spot(&now, -u, -v).dist(fixed) < 1e-9, "the opposite side stays");
             }
         }
     }
