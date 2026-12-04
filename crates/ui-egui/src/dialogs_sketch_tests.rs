@@ -917,6 +917,13 @@ fn transform_position_is_where_the_middle_is_on_the_sketch() {
     assert_eq!(text, "L * 4");
     crate::sketch_modify_ui::sync_place(&h.app.session.doc, &mut text, 50.0);
     assert_eq!(text, "50 mm");
+    // With the preference off the rows are the distance moved from 0 again, as before.
+    h.app.preferences.sketch_transform_position = false;
+    h.frames(2);
+    assert_eq!(placed(&h), None, "no place shown");
+    h.app.preferences.sketch_transform_position = true;
+    h.frames(2);
+    assert!(placed(&h).is_some(), "on again, the place is back");
 }
 
 #[test]

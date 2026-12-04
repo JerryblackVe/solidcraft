@@ -1,29 +1,36 @@
 {
   "ar": {
+    "prefs.sketch_transform_position": "يعرض التحويل في الموضع مكان التحديد",
     "ui.x_position": "الموضع X",
     "ui.y_position": "الموضع Y"
   },
   "en": {
+    "prefs.sketch_transform_position": "Transform: Position shows where the selection is",
     "ui.x_position": "X Position",
     "ui.y_position": "Y Position"
   },
   "es": {
+    "prefs.sketch_transform_position": "Transformar: Posición muestra dónde está la selección",
     "ui.x_position": "Posición X",
     "ui.y_position": "Posición Y"
   },
   "he": {
+    "prefs.sketch_transform_position": "שינוי צורה מציג במיקום היכן נמצאת הבחירה",
     "ui.x_position": "מיקום X",
     "ui.y_position": "מיקום Y"
   },
   "ja": {
+    "prefs.sketch_transform_position": "変形の位置に選択範囲の場所を表示する",
     "ui.x_position": "X 位置",
     "ui.y_position": "Y 位置"
   },
   "vi": {
+    "prefs.sketch_transform_position": "Biến đổi hiển thị vị trí của vùng chọn trong Vị trí",
     "ui.x_position": "Vị trí X",
     "ui.y_position": "Vị trí Y"
   },
   "zh": {
+    "prefs.sketch_transform_position": "变换的位置显示所选内容所在之处",
     "ui.x_position": "X 位置",
     "ui.y_position": "Y 位置"
   }

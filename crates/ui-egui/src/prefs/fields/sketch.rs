@@ -153,6 +153,9 @@ macro_rules! sketch_preferences {
             /// While a drawing tool waits for a point, hovered sketch points (ends, corners, free
             /// points) start tracking guides too (#9105). Off: only centres and midpoints, as before.
             sketch_tracking_points: bool = true, PAGE_SKETCH;
+            /// The sketch Transform window's Position rows show where the middle of the selection is,
+            /// and a typed place moves it there. Off: they are the distance moved, from 0, as before.
+            sketch_transform_position: bool = true, PAGE_SKETCH;
 
             // ---- Sketch / selection modifier bindings (classic defaults; alternate mapping is opt-in) ----
             /// Modifier that suppresses sketch auto-snap while drawing or dragging a sketch point.

@@ -108,6 +108,7 @@ fn drawing(app: &mut SolveApp, ui: &mut egui::Ui) {
             "prefs.sketch_construction_lines",
             "prefs.construction_line_classic",
             "prefs.sketch_mirror_auto_line",
+            "prefs.sketch_transform_position",
             "prefs.region_pick_takes_holes",
             "prefs.sketch.ellipse_axes",
             "prefs.sketch.auto_dimensions",
@@ -174,6 +175,7 @@ fn drawing(app: &mut SolveApp, ui: &mut egui::Ui) {
                     &mut app.preferences.construction_line_classic,
                 );
                 check(ui, "sketch_mirror_auto_line", "prefs.sketch_mirror_auto_line", None, &mut app.preferences.sketch_mirror_auto_line);
+                check(ui, "sketch_transform_position", "prefs.sketch_transform_position", None, &mut app.preferences.sketch_transform_position);
                 check(
                     ui,
                     "region_pick_takes_holes",

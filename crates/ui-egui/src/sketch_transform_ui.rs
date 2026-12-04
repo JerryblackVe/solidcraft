@@ -117,7 +117,8 @@ fn picked_box(app: &SolveApp, d: &crate::dialogs::Dialog) -> Option<(Vec<Vec<Vec
 pub fn refresh(app: &mut SolveApp) {
     let Some(d) = app.dialog.as_ref().filter(|d| matches!(d.kind, Kind::SketchModify(Mod::Transform { .. }))) else { return };
     let boxed = picked_box(app, d).map(|(_, middle, size)| (middle, size));
-    let at = frame_of(app, d).map(|f| center(&f)).map(|c| [c.x, c.y]);
+    // Off, the Position rows stay the distance moved, as before.
+    let at = frame_of(app, d).map(|f| center(&f)).map(|c| [c.x, c.y]).filter(|_| app.preferences.sketch_transform_position);
     if let Some(Kind::SketchModify(Mod::Transform { frame, placed, .. })) = app.dialog.as_mut().map(|d| &mut d.kind) {
         *frame = boxed;
         *placed = at;
