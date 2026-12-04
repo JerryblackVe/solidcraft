@@ -828,6 +828,33 @@ fn sketch_pattern_dialog_preserves_expression_text_when_applying_and_editing() {
     }
 }
 
+/// A double click on the turning knob puts the box back to 0 degrees.
+#[test]
+fn transform_knob_double_click_resets_the_turn() {
+    let mut h = fixture();
+    h.step(&json!({"call": "ui.view", "params": {"view": "top"}})).unwrap();
+    h.settle();
+    let ids: Vec<String> = {
+        let sk = h.app.session.doc.sketch(h.app.session.active_sketch.unwrap()).unwrap();
+        sk.curves.iter().map(|c| c.id.clone()).collect()
+    };
+    let mut d = Dialog::for_command(&h.app, "sketch.transform").unwrap();
+    d.inputs[0].items = ids.iter().map(|id| Sel::SketchCurve { id: id.clone(), sketch: None }).collect();
+    h.app.dialog = Some(d);
+    h.frames(4);
+    let angle = |h: &Harness| match h.app.dialog.as_ref().map(|d| d.kind.clone()) {
+        Some(Kind::SketchModify(Mod::Transform { angle, .. })) => angle,
+        other => panic!("no transform window: {other:?}"),
+    };
+    // The knob is straight above the box: dragged to its left, it turns a quarter.
+    h.step(&json!({"drag": [{"handle": "transform:handle:5"}, {"world": [-20, 20, 0]}]})).unwrap();
+    h.frames(3);
+    assert_ne!(angle(&h), "0 deg", "the knob turned the box");
+    h.step(&json!({"click": {"handle": "transform:handle:5"}, "double": true})).unwrap();
+    h.frames(3);
+    assert_eq!(angle(&h), "0 deg", "a double click on the knob turns it back");
+}
+
 /// Transform scales, turns and moves what is picked as one, by handles on its box or by the
 /// window's numbers, and OK applies it in a single step.
 #[test]

@@ -193,6 +193,12 @@ fn apply(drag: &Drag, p: Vec2, snap: bool) -> Frame {
     now
 }
 
+/// The balloon beside the pointer while the knob turns: the turn, in (-180, 180].
+fn turn_text(degrees: f64) -> String {
+    let a = (degrees + 180.0).rem_euclid(360.0) - 180.0;
+    format!("R: {}\u{b0}", plain(if a <= -180.0 { 180.0 } else { a }))
+}
+
 /// Where a point of the original box goes: scaled and turned about the pivot, then moved.
 fn moved(f: &Frame, q: Vec2) -> Vec2 {
     Vec2::new(f.x, f.y) + turn((q - f.pivot) * f.scale, f.angle)
@@ -240,7 +246,16 @@ pub fn show(app: &mut SolveApp, ui: &mut egui::Ui, proj: &Proj) {
         return;
     }
     for (i, (rect, part, cursor)) in parts.into_iter().enumerate() {
-        let response = ui.interact(rect, egui::Id::unique(("sc_transform_handle", i)), Sense::drag()).on_hover_cursor(cursor);
+        // A double click on the knob turns the box back to 0 degrees.
+        let sense = if part == Part::Turn { Sense::click_and_drag() } else { Sense::drag() };
+        let response = ui.interact(rect, egui::Id::unique(("sc_transform_handle", i)), sense).on_hover_cursor(cursor);
+        if part == Part::Turn && response.double_clicked() {
+            if let Some(Kind::SketchModify(k)) = app.dialog.as_mut().map(|d| &mut d.kind) {
+                store(k, &Frame { angle: 0.0, ..frame });
+            }
+            app.viewport.transform_drag = None;
+            continue;
+        }
         crate::scenario::publish_handle(&format!("transform:handle:{i}"), rect.center());
         if response.drag_started()
             && let Some(from) = response.interact_pointer_pos().and_then(|p| pointer_on_sketch(&plane, proj, p))
@@ -257,6 +272,13 @@ pub fn show(app: &mut SolveApp, ui: &mut egui::Ui, proj: &Proj) {
             let now = apply(&drag, p, ui.input(|i| i.modifiers.shift));
             if let Some(Kind::SketchModify(k)) = app.dialog.as_mut().map(|d| &mut d.kind) {
                 store(k, &now);
+            }
+            if drag.part == Part::Turn && response.dragged() {
+                let galley = painter.layout_no_wrap(turn_text(now.angle), egui::FontId::proportional(t.font_body), t.text);
+                let at = ui.input(|i| i.pointer.latest_pos()).unwrap_or(knob) + vec2(14.0, -26.0);
+                let back = egui::Rect::from_min_size(at, galley.size()).expand(4.0);
+                painter.rect(back, 3.0, t.overlay, stroke, egui::StrokeKind::Inside);
+                painter.galley(at, galley, t.text);
             }
         }
         if response.drag_stopped() {
@@ -327,6 +349,14 @@ mod tests {
         assert!((turned.angle - 90.0).abs() < 1e-9, "{}", turned.angle);
         let snapped = apply(&drag(Part::Turn, Vec2::new(14.0, 10.0), now), Vec2::new(4.0, 3.0), true);
         assert!((snapped.angle % 15.0).abs() < 1e-9, "{}", snapped.angle);
+    }
+
+    #[test]
+    fn the_balloon_shows_the_turn_within_a_half_circle() {
+        assert_eq!(turn_text(75.0), "R: 75\u{b0}");
+        assert_eq!(turn_text(190.0), "R: -170\u{b0}");
+        assert_eq!(turn_text(-180.0), "R: 180\u{b0}");
+        assert_eq!(turn_text(0.0), "R: 0\u{b0}");
     }
 
     #[test]
