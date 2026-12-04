@@ -2907,8 +2907,14 @@ fn glyphs(app: &SolveApp, painter: &egui::Painter, proj: &Proj, hover: Option<Po
         solidcraft_engine::sketch::ConstraintKind::Midpoint { .. } => crate::sketch_group_canvas::held(&hidden, &glyph_group(&ss.sketch, &c.id)),
         _ => hidden.contains(c.id.as_str()),
     };
+    // A constraint on what Transform shows moved has no glyph where that geometry was.
+    let (moving_curves, moving_points) = crate::sketch_transform_ui::moving(app);
     let mut anchors: Vec<(String, Option<Fixed>, Vec2, Option<Vec2>)> = Vec::new();
     for c in glyph_constraints(&ss.sketch).filter(|c| !hides(c)) {
+        let (curves, points) = constraint_entities(&c.kind);
+        if curves.iter().any(|i| moving_curves.contains(i)) || points.iter().any(|i| moving_points.contains(i)) {
+            continue;
+        }
         if app.ui.constraint_glyphs_selected_only
             && !glyph_group_visible_when_selected(&ss.sketch, &c.id, &app.session.selection, picked.as_deref(), |id| ss.report.failing.contains(id))
         {
@@ -2918,7 +2924,11 @@ fn glyphs(app: &SolveApp, painter: &egui::Painter, proj: &Proj, hover: Option<Po
     }
     // Geometry fixed by its own flag rather than a Fix constraint shows the Fix glyph too.
     for (id, fixed, at, dir) in fixed_anchors(&ss.sketch) {
-        if app.ui.constraint_glyphs_selected_only && !fixed_matches_selection(&ss.sketch, fixed, &app.session.selection) {
+        let moves = match fixed {
+            Fixed::Curve(i) => moving_curves.contains(&i),
+            Fixed::Point(i) => moving_points.contains(&i),
+        };
+        if moves || app.ui.constraint_glyphs_selected_only && !fixed_matches_selection(&ss.sketch, fixed, &app.session.selection) {
             continue;
         }
         anchors.push((id, Some(fixed), at, dir));

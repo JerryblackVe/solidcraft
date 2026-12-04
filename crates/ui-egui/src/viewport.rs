@@ -1405,6 +1405,7 @@ fn sketch_scene_keys(app: &SolveApp, proj: &Proj, model_key: u64) -> (u64, Optio
     (std::sync::Arc::as_ptr(&st) as usize).hash(&mut h);
     // The open sketch follows a dimension's typed value.
     crate::dim_view::preview_solve(app).hash(&mut h);
+    crate::sketch_transform_ui::moving(app).0.hash(&mut h);
     let sketch_plane = crate::sketch_view::active_sketch(app).and_then(|id| st.sketch(id)).map(|ss| ss.plane).or(preview_plane);
     let has_failed = app.session.model.results.iter().any(|r| r.lost_projections.is_some() && !r.skipped && !r.stale);
     let lost_guide = crate::sketch_attachment_ui::lost_guide(app).is_some();
@@ -4050,6 +4051,8 @@ pub(crate) fn build_sketch_scene(app: &SolveApp, proj: &Proj) -> GpuScene {
         .chain(failing.iter().map(|ss| (ss.feature, &**ss, true, vec![solidcraft_engine::doc::IDENTITY])))
         .collect();
     let selected_ink: std::collections::BTreeSet<_> = selected_ink(app, &st).collect();
+    // The curves Transform shows moved are drawn there only, not also where they are.
+    let transformed = crate::sketch_transform_ui::moving(app).0;
     let hovered_ink = hovered_ink(app);
     let ink_highlight = ink_highlight(&tk);
     let ink_edit = crate::brush_3d::stroke_edit(app);
@@ -4118,6 +4121,12 @@ pub(crate) fn build_sketch_scene(app: &SolveApp, proj: &Proj) -> GpuScene {
         let profiles = if hidden { &[][..] } else { &ss.profiles[..] };
         let profile_fill = sc.color(c4(tk.profile_fill));
         for (index, profile) in profiles.iter().enumerate() {
+            if active
+                && !transformed.is_empty()
+                && profile.curve_ids().iter().all(|id| ss.sketch.curve_index(id).is_some_and(|i| transformed.contains(&i)))
+            {
+                continue;
+            }
             let (sampled, cached);
             let display = if here {
                 sampled = uncached.profile(&profile.region, &ss.plane, proj, ppp);
@@ -4155,6 +4164,9 @@ pub(crate) fn build_sketch_scene(app: &SolveApp, proj: &Proj) -> GpuScene {
             parts
         });
         for (k, (pts, col, cons)) in lines.into_iter().enumerate() {
+            if active && owners.get(k).is_some_and(|curve| transformed.contains(curve)) {
+                continue;
+            }
             let conflicting = owners.get(k).is_some_and(|&curve| conflict.curve(curve));
             let (mode, phase) =
                 owners.get(k).map_or((u8::from(cons), 0.0), |&curve| crate::sketch_display::stroke_pattern(&ss.sketch, curve, &ss.plane, &pts));
@@ -8151,6 +8163,7 @@ fn highlight_key_with_projection_and_scene(app: &SolveApp, model_key: u64, proje
     crate::prefs::origin_plane_scale(&app.preferences).to_bits().hash(&mut h);
     // A typed dimension value hides the hovered profile (see `build_highlight`).
     crate::dim_view::preview_solve(app).is_some().hash(&mut h);
+    crate::sketch_transform_ui::moving(app).0.hash(&mut h);
     // A construction plane's handle being dragged: its quad is drawn at the live size.
     crate::plane_resize::live_key().hash(&mut h);
     for p in preview_points(app) {
@@ -8620,6 +8633,8 @@ fn build_highlight_with_projection(app: &SolveApp, projection: impl FnOnce() -> 
     let drawn = |b: &solidcraft_engine::doc::ModelBody| carried_mesh(carry(b), if previewing_joint { b.mesh() } else { drawn_mesh(app, b) });
     let items = app.highlighted();
     let sketches = selected_sketches(app, &items);
+    // The curves Transform shows moved are lit only there (`sketch_transform_ui::show`).
+    let transformed = crate::sketch_transform_ui::moving(app).0;
     let mut sel = Vec::new();
     let mut seen_bodies: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut seen_faces: std::collections::HashSet<(String, usize)> = std::collections::HashSet::new();
@@ -9134,6 +9149,7 @@ fn build_highlight_with_projection(app: &SolveApp, projection: impl FnOnce() -> 
             Sel::SketchCurve { id, .. } if crate::dim_view::previewed_sketch(app).is_none() => {
                 if let Some(ss) = crate::sketch_view::active_sketch(app).and_then(|sid| st.sketch(sid))
                     && let Some(ci) = ss.sketch.curve_index(id)
+                    && !transformed.contains(&ci)
                 {
                     let sel_edge = feedback.color(c4(t.sel_edge));
                     if let Some((a, b)) = solidcraft_engine::view::spline_handle_display_line(&ss.sketch, ci) {
@@ -13044,8 +13060,10 @@ fn overlays(app: &SolveApp, painter: &egui::Painter, proj: &Proj) {
             painter.rect_filled(Rect::from_center_size(end, vec2(5.0, 5.0)), 0.0, t.sketch_point_free);
         }
     }
+    // The points Transform shows moved are not drawn where they are (`sketch_transform_ui::show`).
+    let transformed = crate::sketch_transform_ui::moving(app).1;
     for (i, p) in sk.points.iter().enumerate() {
-        if !visible.takes(p) && !selected_handles.contains(&i) {
+        if (!visible.takes(p) && !selected_handles.contains(&i)) || transformed.contains(&i) {
             continue;
         }
         let hidden = (sk.view.hide_points && i != 0) || (sk.view.hide_projected && p.link.is_some());
