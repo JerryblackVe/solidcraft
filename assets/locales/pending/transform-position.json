@@ -1,0 +1,30 @@
+{
+  "ar": {
+    "ui.x_position": "الموضع X",
+    "ui.y_position": "الموضع Y"
+  },
+  "en": {
+    "ui.x_position": "X Position",
+    "ui.y_position": "Y Position"
+  },
+  "es": {
+    "ui.x_position": "Posición X",
+    "ui.y_position": "Posición Y"
+  },
+  "he": {
+    "ui.x_position": "מיקום X",
+    "ui.y_position": "מיקום Y"
+  },
+  "ja": {
+    "ui.x_position": "X 位置",
+    "ui.y_position": "Y 位置"
+  },
+  "vi": {
+    "ui.x_position": "Vị trí X",
+    "ui.y_position": "Vị trí Y"
+  },
+  "zh": {
+    "ui.x_position": "X 位置",
+    "ui.y_position": "Y 位置"
+  }
+}

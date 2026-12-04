@@ -117,8 +117,10 @@ fn picked_box(app: &SolveApp, d: &crate::dialogs::Dialog) -> Option<(Vec<Vec<Vec
 pub fn refresh(app: &mut SolveApp) {
     let Some(d) = app.dialog.as_ref().filter(|d| matches!(d.kind, Kind::SketchModify(Mod::Transform { .. }))) else { return };
     let boxed = picked_box(app, d).map(|(_, middle, size)| (middle, size));
-    if let Some(Kind::SketchModify(Mod::Transform { frame, .. })) = app.dialog.as_mut().map(|d| &mut d.kind) {
+    let at = frame_of(app, d).map(|f| center(&f)).map(|c| [c.x, c.y]);
+    if let Some(Kind::SketchModify(Mod::Transform { frame, placed, .. })) = app.dialog.as_mut().map(|d| &mut d.kind) {
         *frame = boxed;
+        *placed = at;
     }
 }
 
@@ -132,7 +134,7 @@ fn picked_pivot(app: &SolveApp, d: &crate::dialogs::Dialog) -> Option<Vec2> {
 
 /// The placement the window's fields describe, as a frame.
 fn frame_of(app: &SolveApp, d: &crate::dialogs::Dialog) -> Option<Frame> {
-    let Kind::SketchModify(Mod::Transform { x, y, factor, angle, frame }) = &d.kind else { return None };
+    let Kind::SketchModify(Mod::Transform { x, y, factor, angle, frame, .. }) = &d.kind else { return None };
     let (middle, size) = (*frame)?;
     let middle = Vec2::new(middle[0], middle[1]);
     let pivot = picked_pivot(app, d).unwrap_or(middle);

@@ -128,8 +128,18 @@ pub enum Mod {
     /// Center point or else the middle of their box. `x` and `y` move that point, `factor` scales
     /// and `angle` turns about it.
     /// `frame` is the box (middle and size in the sketch, kept up to date from the picks by
-    /// `sketch_transform_ui`) the window's size rows and the handles work on.
-    Transform { x: String, y: String, factor: String, angle: String, frame: Option<([f64; 2], [f64; 2])> },
+    /// `sketch_transform_ui`) the window's size rows and the handles work on. `placed` is where
+    /// the box middle is on the sketch now (also kept up to date there): the Position rows show
+    /// it, as typed in `shown` (an expression stays as typed while it gives that place).
+    Transform {
+        x: String,
+        y: String,
+        factor: String,
+        angle: String,
+        frame: Option<([f64; 2], [f64; 2])>,
+        placed: Option<[f64; 2]>,
+        shown: [String; 2],
+    },
     /// `sketch.pattern.rectangular`: how many instances along the picked direction and how far
     /// apart, then the same along a second picked direction (perpendicular by default).
     /// Each direction's distance type says which of its Quantity, Spacing, Extent and Spacing
@@ -342,6 +352,8 @@ pub fn start(app: &SolveApp, id: &str) -> Option<(Kind, Vec<SelInput>)> {
             factor: "1".into(),
             angle: "0 deg".into(),
             frame: None,
+            placed: None,
+            shown: Default::default(),
         },
         "sketch.move" => Mod::Move {
             x: crate::dialogs::length_default(&app.session, "0"),
@@ -787,6 +799,25 @@ fn quantity<'a>(id: &'a str, label: &'a str, value: &'a mut String, min: i64, ma
     Field::control(id, Control::Count { label, value, range: min..=max.max(min), evaluate })
 }
 
+/// A place typed into a Position row: `field` is the distance moved, `at` (mm) where the middle is
+/// now. The distance changes by what the typed place differs from `at`, which then follows it.
+pub(crate) fn move_to(doc: &Document, field: &mut String, at: &mut f64, typed: &str) {
+    let mm = |t: &str| crate::length_input::eval(doc, t, ValueKind::Length).ok().filter(|v| v.is_finite());
+    if let (Some(typed), Some(old)) = (mm(typed), mm(&crate::length_input::stored(doc, field))) {
+        *field = crate::length_input::shown(doc, old + typed - *at);
+        *at = typed;
+    }
+}
+
+/// The text of a Position row follows where the middle is (`at`, mm) unless it already works out
+/// to that place: an expression the user typed stays.
+pub(crate) fn sync_place(doc: &Document, text: &mut String, at: f64) {
+    let same = crate::length_input::eval(doc, text, ValueKind::Length).ok().map(|v| (v - at).abs() < 1e-5);
+    if text.trim().is_empty() || same == Some(false) {
+        *text = crate::length_input::shown(doc, at);
+    }
+}
+
 fn position<'a>(x: &'a mut String, y: &'a mut String) -> Field<'a> {
     Field::control("position", Control::Pair { label: "Position", values: [x, y], axes: ["X", "Y"], names: Some(["X Distance", "Y Distance"]) })
 }
@@ -925,8 +956,28 @@ pub fn rows(host: &mut impl ToolBody, k: &mut Mod, doc: &Document, two_parallel_
             fields.push(Field::section("move_options", "Options", true, vec![Field::toggle("copy", "Create Copy", copy)]));
             render(host, fields)
         }
-        Mod::Transform { x, y, factor, angle, frame } => {
-            let mut entered = render(host, [position(x, y)]);
+        Mod::Transform { x, y, factor, angle, frame, placed, shown: texts } => {
+            // X and Y say where the middle of the picks is on the sketch; the window keeps the
+            // distance it moves, so a typed place moves it by the difference.
+            let mut entered = if let Some(at) = placed {
+                let [tx, ty] = texts;
+                sync_place(doc, tx, at[0]);
+                sync_place(doc, ty, at[1]);
+                let before = [tx.clone(), ty.clone()];
+                let field = Field::control(
+                    "position",
+                    Control::Pair { label: "Position", values: [tx, ty], axes: ["X", "Y"], names: Some(["X Position", "Y Position"]) },
+                );
+                let entered = render(host, [field]);
+                for (i, field) in [&mut *x, &mut *y].into_iter().enumerate() {
+                    if texts[i] != before[i] {
+                        move_to(doc, field, &mut at[i], &texts[i]);
+                    }
+                }
+                entered
+            } else {
+                render(host, [position(x, y)])
+            };
             if let Some((_, size)) = frame {
                 for (id, label, natural) in [("width", "Width", size[0]), ("height", "Height", size[1])] {
                     if natural <= 1e-9 {
@@ -1484,7 +1535,7 @@ pub fn commands(app: &SolveApp, k: &Mod, inputs: &[SelInput], extra: &Map<String
             }
             ("sketch.scale", p)
         }
-        Mod::Transform { x, y, factor: text, angle, frame } => {
+        Mod::Transform { x, y, factor: text, angle, frame, .. } => {
             let entities = entity_ids(app, inputs, 0);
             if entities.is_empty() {
                 return Err("Select the sketch curves or points to transform first".into());
